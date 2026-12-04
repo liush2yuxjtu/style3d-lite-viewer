@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Style3D Lite Viewer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312151d'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-size='13' font-weight='700' fill='%235ea1ff'%3ES3D%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport-wrap">
+      <canvas id="viewport"></canvas>
+
+      <!-- WebGL fallback notice -->
+      <div id="webgl-error" class="drop-overlay hidden">
+        <div class="drop-card">
+          <div class="drop-title">WebGL Unavailable</div>
+          <div class="drop-sub" id="webgl-error-msg">Enable WebGL / hardware acceleration in your browser to inspect 3D garments.</div>
+        </div>
+      </div>
+
+      <!-- Drop overlay -->
+      <div id="drop-overlay" class="hidden">
+        <div class="drop-card">
+          <div class="drop-icon">⬇</div>
+          <div class="drop-title">Drop .sproj / .glb / .obj</div>
+          <div class="drop-sub">Local native Style3D drape, physics diagnostics &amp; self-contained 3D mesh viewer</div>
+        </div>
+      </div>
+
+      <!-- Top floating HUD -->
+      <header class="hud-top">
+        <div class="brand-group">
+          <div class="brand-badge">S3D<span>LITE</span></div>
+          <select id="file-select" title="Select registered .sproj garment"></select>
+          <button id="btn-open-file" class="btn-icon" title="Open local .sproj / .glb / .obj">Open…</button>
+          <input id="file-input" type="file" accept=".sproj,.glb,.gltf,.obj" class="hidden" />
+          <span id="sim-badge" class="sim-badge hidden">—</span>
+        </div>
+
+        <div class="hud-metrics" id="perf-hud">
+          <span class="pill" id="m-parse">Load —</span>
+          <span class="pill" id="m-tris">Tris —</span>
+          <span class="pill" id="m-rss">Server —</span>
+          <span class="pill" id="m-fps">FPS —</span>
+        </div>
+      </header>
+
+      <!-- Bottom-left Physics Color Legend -->
+      <div id="legend-card" class="legend-card hidden">
+        <div class="legend-title" id="legend-title">Strain Map</div>
+        <div class="legend-bar" id="legend-bar"></div>
+        <div class="legend-ticks" id="legend-ticks"></div>
+        <div class="legend-stats" id="legend-stats"></div>
+      </div>
+
+      <!-- Bottom-center quick interactive dock -->
+      <div class="hud-dock">
+        <div class="dock-group">
+          <button class="dock-btn active" data-shade="textured" title="PBR Textured">Textured</button>
+          <button class="dock-btn" data-shade="clay" title="Clay / Drape Check">Clay</button>
+          <button class="dock-btn" data-shade="pieces" title="Color by Pattern Piece">Pieces</button>
+          <button class="dock-btn" data-shade="strain" title="Physics Strain Map: Saved 3D vs 2D Rest (S)">Strain</button>
+          <button class="dock-btn" data-shade="wrinkle" title="Wrinkle Dihedral Fold Map (K)">Wrinkle</button>
+          <button class="dock-btn" data-shade="airgap" title="Exact BVH Air-Gap vs Avatar in mm (G)">Air-Gap</button>
+          <button class="dock-btn" data-shade="normals" title="Normal Map Check">Normals</button>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-group">
+          <button class="dock-btn" id="btn-wire" title="Toggle Wireframe (W)">Wire</button>
+          <button class="dock-btn" id="btn-outline" title="Toggle Pattern Seam Outlines (O)">Outlines</button>
+          <button class="dock-btn" id="btn-avatar" title="Lazy-load Avatar Mannequin (A)">Avatar</button>
+          <button class="dock-btn" id="btn-wind" title="Interactive Cloth Wind &amp; Poke Play (P)">Wind Play</button>
+          <button class="dock-btn" id="btn-spin" title="Turntable Spin (Space)">Spin</button>
+        </div>
+        <div class="dock-sep"></div>
+        <div class="dock-group">
+          <button class="dock-btn" data-cam="front" title="Front View (1)">1</button>
+          <button class="dock-btn" data-cam="back" title="Back View (2)">2</button>
+          <button class="dock-btn" data-cam="left" title="Left View (3)">3</button>
+          <button class="dock-btn" data-cam="right" title="Right View (4)">4</button>
+          <button class="dock-btn" data-cam="reset" title="Reset Camera (R)">R</button>
+        </div>
+      </div>
+
+      <!-- Loading / status toast -->
+      <div id="status-toast" class="toast hidden">Loading…</div>
+    </div>
+
+    <!-- Right inspector sidebar -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div>
+          <div id="garment-title" class="garment-title">No Garment</div>
+          <div id="garment-meta" class="garment-meta">Drop a .sproj, .glb, or .obj file — or click Open…</div>
+        </div>
+        <button id="btn-export-glb" class="btn-accent" title="Export compact .glb file">Export GLB</button>
+      </div>
+
+      <!-- Physics Simulation Summary -->
+      <section class="panel-section" id="physics-section">
+        <div class="section-title">
+          <span>Physics Result (Saved Drape)</span>
+          <span id="phys-status-tag" class="mono">—</span>
+        </div>
+        <div id="physics-summary" class="selected-card">
+          <div class="kv"><span class="k">Status</span><span class="v">Load a .sproj file</span></div>
+        </div>
+      </section>
+
+      <!-- Interactive Play Sliders -->
+      <section class="panel-section">
+        <div class="section-title">Interactive Controls</div>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>2D Pattern ↔ 3D Drape</span>
+            <span id="val-morph" class="mono">100%</span>
+          </div>
+          <input id="sl-morph" type="range" min="0" max="100" value="100" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>Explode Pieces</span>
+            <span id="val-explode" class="mono">0%</span>
+          </div>
+          <input id="sl-explode" type="range" min="0" max="100" value="0" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>Wind Play Strength (Click cloth to poke)</span>
+            <span id="val-wind" class="mono">35%</span>
+          </div>
+          <input id="sl-wind" type="range" min="0" max="100" value="35" />
+        </label>
+
+        <div class="row-grid">
+          <label class="select-field">
+            <span>Lighting</span>
+            <select id="sel-light">
+              <option value="studio">Studio Soft</option>
+              <option value="contrast">High Contrast</option>
+              <option value="warm">Warm Atelier</option>
+            </select>
+          </label>
+          <label class="select-field" id="colorway-wrap">
+            <span>Colorway</span>
+            <select id="sel-colorway"></select>
+          </label>
+        </div>
+      </section>
+
+      <!-- Selected piece card -->
+      <section class="panel-section hidden" id="selected-panel">
+        <div class="section-title">
+          <span>Selected Piece</span>
+          <div class="piece-actions">
+            <button id="btn-solo-piece" class="btn-mini">Solo</button>
+            <button id="btn-focus-piece" class="btn-mini">Focus</button>
+            <button id="btn-clear-sel" class="btn-mini">Clear</button>
+          </div>
+        </div>
+        <div id="selected-info" class="selected-card"></div>
+      </section>
+
+      <!-- Pattern Piece List -->
+      <section class="panel-section flex-grow">
+        <div class="section-title">
+          <span>Pattern Pieces (<span id="piece-count">0</span>)</span>
+          <button id="btn-show-all" class="btn-mini">Show All</button>
+        </div>
+        <div id="piece-list" class="piece-list"></div>
+      </section>
+
+      <footer class="sidebar-footer">
+        <span>S: Strain · K: Wrinkle · G: Air-Gap · O: Outlines · P: Wind Play · W: Wire · A: Avatar · 1-4: Views</span>
+      </footer>
+    </aside>
+  </div>
+
+  <script src="/vendor/draco/draco_wasm_wrapper.js"></script>
+  <script type="module" src="/viewer.js"></script>
+</body>
+</html>

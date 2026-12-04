@@ -1,0 +1,28 @@
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# User garments, exports & local captures (never commit private assets)
+*.sproj
+*.zprj
+*.zpac
+*.sfab
+*.glb
+*.gltf
+*.obj
+*.mtl
+verify_shots/
+inspect_thumbs/
